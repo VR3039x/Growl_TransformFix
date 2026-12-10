@@ -1,0 +1,21 @@
+# Build output and tooling state
+build/
+dist/
+archive/
+.vs/
+*.user
+*.VC.db
+
+# Logs carry absolute paths
+*.log
+*.err
+
+# Vendored CommonLibSSE-NG (GPL-3.0-or-later). Restored by the user, never committed.
+lib/
+
+# Local-only files, matched by shape so no local file name is published here.
+# Anything else that must ship as markdown needs a negation line below it.
+/*.md
+!/README.md
+!/THIRD-PARTY-NOTICES.md
+*.local.ps1

@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "se",
+      "displayName": "Skyrim SE 1.5.97",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build/se",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "/permissive- /Zc:preprocessor /utf-8 /EHsc /W4 /MP -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE",
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+        "VCPKG_HOST_TRIPLET": "x64-windows-static-md",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL",
+        "SKYRIM_SE": "ON",
+        "SKYRIM_AE": "OFF",
+        "SKYRIM_VR": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "se",
+      "configurePreset": "se",
+      "configuration": "Release",
+      "displayName": "Build SE 1.5.97 (Release)"
+    }
+  ]
+}

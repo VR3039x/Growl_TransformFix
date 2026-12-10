@@ -1,0 +1,10 @@
+{
+  "name": "growl-transform-fix",
+  "version-string": "0.1.0",
+  "description": "Growl Beast Form gate audit and vampire gate relaxer.",
+  "dependencies": [
+    "spdlog",
+    "directxtk",
+    "rapidcsv"
+  ]
+}
