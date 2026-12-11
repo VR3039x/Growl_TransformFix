@@ -1,15 +1,16 @@
-# Deploy Growl_transformFix into a mod folder.
-# Archives the previous DLL and INI first, copies both, then verifies the hash.
-# Does not touch any mod manager profile. Enable the folder yourself.
-#
-# The target has no built-in default, because it is machine specific. Provide it one of three ways:
-#   1. a local file next to this script, deploy.local.ps1, containing:  $Target = 'C:\path\to\SKSE\Plugins'
-#   2. the environment variable  GROWLFIX_DEPLOY_TARGET
-#   3. the -Target parameter
-# deploy.local.ps1 is gitignored, so a personal path never ends up in the repo.
-#
-#   .\deploy.ps1                 deploy DLL + INI
-#   .\deploy.ps1 -KeepIni        deploy DLL only, leave an edited INI alone
+<#
+.SYNOPSIS
+    Copy the plugin and its INI into a mod folder, archiving what was there.
+
+.DESCRIPTION
+    The target comes from -Target, a deploy.local.ps1 beside this script, or the
+    GROWLFIX_DEPLOY_TARGET environment variable.
+
+.EXAMPLE
+    .\deploy.ps1
+    .\deploy.ps1 -KeepIni
+#>
+
 param(
     [string]$Target,
     [string]$Version = '0.1.0',
@@ -18,50 +19,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-
-# Resolve the target: parameter, then local file, then environment variable.
 $local = Join-Path $root 'deploy.local.ps1'
-if (-not $Target -and (Test-Path -LiteralPath $local)) {
-    . $local
-}
+
+if (-not $Target -and (Test-Path -LiteralPath $local)) { . $local }
 if (-not $Target) { $Target = $env:GROWLFIX_DEPLOY_TARGET }
-if (-not $Target) {
-    throw @'
-No deploy target. Pick one:
-  create deploy.local.ps1 next to this script containing:  $Target = '<mod folder>\SKSE\Plugins'
-  or set the environment variable GROWLFIX_DEPLOY_TARGET
-  or pass -Target
-'@
-}
+if (-not $Target) { throw 'No target: use -Target, deploy.local.ps1, or GROWLFIX_DEPLOY_TARGET' }
 
 $dll = Join-Path $root 'dist\Growl_transformFix.dll'
 $ini = Join-Path $root 'package\SKSE\Plugins\Growl_transformFix.ini'
-
-if (-not (Test-Path -LiteralPath $dll)) { throw "no build output at $dll, run .\build-se.ps1" }
+if (-not (Test-Path -LiteralPath $dll)) { throw "no build at $dll" }
 if (-not (Test-Path -LiteralPath $ini)) { throw "no INI at $ini" }
 
 New-Item -ItemType Directory -Path $Target -Force | Out-Null
 
-# A just-built DLL is often still being scanned by Defender, so the first copy can fail with
-# "being used by another process". Retry briefly instead of aborting a deploy.
-function Copy-WithRetry {
-    param([string]$Source, [string]$Destination, [int]$Tries = 6)
-    for ($i = 1; $i -le $Tries; $i++) {
-        try {
-            Copy-Item -LiteralPath $Source -Destination $Destination -Force -ErrorAction Stop
-            return
-        } catch {
-            if ($i -eq $Tries) { throw }
-            Start-Sleep -Milliseconds 400
-        }
-    }
-}
-
-# archive whatever is deployed now
 if (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.dll')) {
     $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
     $archive = Join-Path $root "archive\${stamp}_v$Version"
-    # two deploys inside one second must not share a folder, or the older rollback target is lost
     $n = 2
     while (Test-Path -LiteralPath $archive) {
         $archive = Join-Path $root "archive\${stamp}_v$Version-$n"
@@ -72,28 +45,36 @@ if (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.dll')) {
     if (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.ini')) {
         Copy-Item -LiteralPath (Join-Path $Target 'Growl_transformFix.ini') -Destination $archive
     }
-    "archived previous build to $archive"
+    "archived to $archive"
 }
 
-Copy-WithRetry -Source $dll -Destination (Join-Path $Target 'Growl_transformFix.dll')
-if ($KeepIni) {
-    if (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.ini')) {
-        'INI left untouched (-KeepIni)'
-    } else {
-        Copy-WithRetry -Source $ini -Destination (Join-Path $Target 'Growl_transformFix.ini')
-        'INI was missing, deployed the packaged copy'
+# A freshly built DLL is often still open in the virus scanner, so the first copy can fail.
+function Copy-Retry {
+    param([string]$From, [string]$To, [int]$Tries = 6)
+    for ($i = 1; $i -le $Tries; $i++) {
+        try {
+            Copy-Item -LiteralPath $From -Destination $To -Force -ErrorAction Stop
+            return
+        } catch {
+            if ($i -eq $Tries) { throw }
+            Start-Sleep -Milliseconds 400
+        }
     }
+}
+
+Copy-Retry -From $dll -To (Join-Path $Target 'Growl_transformFix.dll')
+
+if ($KeepIni -and (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.ini'))) {
+    'INI left alone'
 } else {
-    Copy-WithRetry -Source $ini -Destination (Join-Path $Target 'Growl_transformFix.ini')
-    'INI deployed'
+    Copy-Retry -From $ini -To (Join-Path $Target 'Growl_transformFix.ini')
+    'INI written'
 }
 
 $built = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
 $deployed = (Get-FileHash -LiteralPath (Join-Path $Target 'Growl_transformFix.dll') -Algorithm SHA256).Hash
 "built    $built"
 "deployed $deployed"
-if ($built -ne $deployed) { throw 'deployed hash does not match the build' }
-if (-not (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.ini'))) {
-    throw 'INI is still missing after deploy'
-}
-'deploy ok'
+if ($built -ne $deployed) { throw 'hash mismatch' }
+if (-not (Test-Path -LiteralPath (Join-Path $Target 'Growl_transformFix.ini'))) { throw 'INI missing' }
+'ok'
